@@ -38,6 +38,30 @@ class gammu extends eqLogic {
     return $return;
   }
 
+  /**
+   * Protège un argument de ligne de commande.
+   * escapeshellarg() n'est pas utilisé car, selon la locale du serveur, il supprime les caractères accentués.
+   */
+  public static function shellArg($_value) {
+    return "'" . str_replace(array("\0", "'"), array('', "'\\''"), (string) $_value) . "'";
+  }
+
+  /**
+   * Envoie un SMS ; le numéro est complété par un + s'il n'en a pas
+   */
+  public static function sendSms($_phone, $_message) {
+    putenv('LANG=fr_FR.UTF-8');
+    $phone = (string) $_phone;
+    if (substr($phone, 0, 1) != '+') {
+      $phone = '+' . $phone;
+    }
+    $len = strlen($_message);
+    $message = str_replace('/n', PHP_EOL, $_message);
+    $cmd = 'sudo gammu-smsd-inject TEXT ' . self::shellArg($phone) . ' -unicode -len ' . $len . ' -text ' . self::shellArg($message);
+    log::add('gammu', 'debug', 'SMS send : ' . $cmd);
+    exec($cmd);
+  }
+
   public static function configuration() {
 	if (config::byKey('pin', 'gammu') == '' || config::byKey('nodeGateway', 'gammu') == '') {
 	    log::add('gammu', 'error', 'Configuration plugin non remplie, impossible de configurer gammu');
@@ -49,14 +73,14 @@ class gammu extends eqLogic {
     $url = network::getNetworkAccess('internal') . '/plugins/gammu/core/api/jeeGammu.php?apikey=' . jeedom::getApiKey('gammu');
 
     $usbGateway = jeedom::getUsbMapping(config::byKey('nodeGateway', 'gammu'));
-    $cmd = 'sudo /bin/bash ' . $install_path . '/install.sh ' . $install_path . ' ' . $usbGateway . ' ' . config::byKey('pin', 'gammu') . ' ' . $url;
+    $cmd = 'sudo /bin/bash ' . self::shellArg($install_path . '/install.sh') . ' ' . self::shellArg($install_path) . ' ' . self::shellArg($usbGateway) . ' ' . self::shellArg(config::byKey('pin', 'gammu')) . ' ' . self::shellArg($url);
     exec($cmd);
-    log::add('gammu', 'debug', $cmd);
+    log::add('gammu', 'debug', 'Configuration de gammu sur le port ' . $usbGateway);
 
     $i = 1;
     foreach (eqLogic::byType('gammu', true) as $gammu) {
       $line = 'number' . $i . ' = ' . $gammu->getConfiguration('phone');
-      $cmd = 'echo "' . $line . '" | sudo tee --append /etc/gammu-smsdrc';
+      $cmd = 'echo ' . self::shellArg($line) . ' | sudo tee --append /etc/gammu-smsdrc';
       exec($cmd);
       $i++;
     }
@@ -125,18 +149,10 @@ class gammuCmd extends cmd {
       break;
 
       case 'action' :
-      putenv('LANG=fr_FR.UTF-8');
       if (isset($_options['answer'])) {
           $_options['message'] .= ' (' . implode(';', $_options['answer']) . ')';
       }
-      $reply = $_options['message'];
-      $len=strlen($reply);
-      $reply = str_replace('/n',PHP_EOL, $reply);
-      $reply = '"'.$reply.'"';
-      if ($phone[0] != '+') { $phone='+'.$phone; }
-      $cmd='sudo gammu-smsd-inject TEXT ' . $phone . ' -unicode -len ' .$len. ' -text '.$reply;
-      log::add('gammu', 'debug', 'SMS send : ' . $cmd);
-      exec($cmd);
+      gammu::sendSms($phone, $_options['message']);
       break;
     }
 	}

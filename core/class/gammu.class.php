@@ -48,16 +48,16 @@ class gammu extends eqLogic {
 
   /**
    * Envoie un SMS ; le numéro est complété par un + s'il n'en a pas
+   * C.UTF-8 existe sur tous les systèmes. Avec une langue non installée, gammu coupe le message au premier accent.
    */
   public static function sendSms($_phone, $_message) {
-    putenv('LANG=fr_FR.UTF-8');
     $phone = (string) $_phone;
     if (substr($phone, 0, 1) != '+') {
       $phone = '+' . $phone;
     }
     $len = strlen($_message);
     $message = str_replace('/n', PHP_EOL, $_message);
-    $cmd = 'sudo gammu-smsd-inject TEXT ' . self::shellArg($phone) . ' -unicode -len ' . $len . ' -text ' . self::shellArg($message);
+    $cmd = 'sudo env LC_ALL=C.UTF-8 gammu-smsd-inject TEXT ' . self::shellArg($phone) . ' -unicode -len ' . $len . ' -text ' . self::shellArg($message);
     log::add('gammu', 'debug', 'SMS send : ' . $cmd);
     exec($cmd);
   }
